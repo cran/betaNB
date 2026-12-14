@@ -5,7 +5,15 @@
 \title{Generate the Sampling Distribution of Sample Covariances
 Using Nonparametric Bootstrapping}
 \usage{
-NB(object, R = 5000L, seed = NULL)
+NB(
+  object,
+  R = 5000L,
+  seed = NULL,
+  type = c("pairs", "wild"),
+  weights = c("rademacher", "mammen", "webb", "normal"),
+  hc = c("hc3", "hc0", "hc1", "hc2", "hc4", "hc4m", "hc5"),
+  x = c("random", "fixed")
+)
 }
 \arguments{
 \item{object}{Object of class \code{lm}.}
@@ -15,6 +23,46 @@ Number of bootstrap replications.}
 
 \item{seed}{Integer.
 Seed number for reproducibility.}
+
+\item{type}{Character string.
+Bootstrap sampler.
+\code{"pairs"} (default) resamples the rows of the data
+(nonparametric bootstrap).
+\code{"wild"} is the wild bootstrap, which generates
+\eqn{y_i^{*} = \boldsymbol{x}_i^{\prime} \hat{\boldsymbol{\beta}} +
+f(h_i) e_i v_i},
+where \eqn{e_i} is the residual,
+\eqn{h_i} is the leverage,
+\eqn{v_i} is a random weight with mean 0 and variance 1,
+and \eqn{f(h_i)} is set by \code{hc}.
+The arguments \code{weights}, \code{hc}, and \code{x} are used only
+with \code{type = "wild"}.}
+
+\item{weights}{Character string.
+Distribution of \eqn{v_i}:
+\code{"rademacher"} (default; -1 or 1 with equal probability),
+\code{"mammen"} (two-point distribution with third moment 1),
+\code{"webb"} (six-point distribution),
+or \code{"normal"} (standard normal).}
+
+\item{hc}{Character string.
+Adjustment of the residuals,
+with the same definitions as the heteroskedasticity-consistent
+sampling covariance matrices of \code{betaSandwich}:
+\code{"hc3"} (default), \code{"hc0"}, \code{"hc1"}, \code{"hc2"}, \code{"hc4"}, \code{"hc4m"},
+or \code{"hc5"}.
+A leverage equal to 1 is an error for every type except
+\code{"hc0"} and \code{"hc1"}.}
+
+\item{x}{Character string.
+\code{"random"} (default) resamples the rows
+\eqn{\left( \boldsymbol{x}_i, f(h_i) e_i \right)} together
+before the weights are applied,
+so the sampling variability of the regressors is kept.
+\code{"fixed"} keeps the regressors of the data in every sample
+(conditional wild bootstrap);
+the covariance matrix of the regressors is then the same
+in every sample.}
 }
 \value{
 Returns an object
@@ -23,24 +71,62 @@ of class \code{nb} which is a list with the following elements:
 \item{call}{Function call.}
 \item{args}{Function arguments.}
 \item{lm_process}{Processed \code{lm} object.}
-\item{thetahatstar}{Sampling distribution of sample covariances.}
-\item{jackknife}{Jackknife estimates.}
+\item{thetahatstar}{Sampling distribution of sample covariances
+(a matrix; each row is the half-vectorization of one bootstrap
+covariance matrix).}
+\item{jackknife}{Jackknife estimates
+(a matrix; each row is the half-vectorization of one
+leave-one-out covariance matrix).}
+\item{es}{Effect sizes of the bootstrap samples (a list of matrices).}
+\item{es_jackknife}{Effect sizes of the jackknife samples
+(a list of matrices).}
 }
 }
 \description{
 Generate the Sampling Distribution of Sample Covariances
 Using Nonparametric Bootstrapping
 }
+\details{
+Let \eqn{\boldsymbol{z}_{i} = \left( y_{i}, \boldsymbol{x}_{i}^{\prime}
+\right)^{\prime}}, \eqn{i = 1, \dots, n}, be the outcome and the regressors
+of observation \eqn{i}.
+With \code{type = "pairs"}, bootstrap sample \eqn{b = 1, \dots, R} draws
+\eqn{n} rows
+\eqn{\boldsymbol{z}^{\ast}_{b1}, \dots, \boldsymbol{z}^{\ast}_{bn}}
+with replacement, and its sample covariance matrix is
+\deqn{\hat{\boldsymbol{\Sigma}}^{\ast}_{b} = \frac{1}{n - 1}
+\sum_{i = 1}^{n} \left( \boldsymbol{z}^{\ast}_{bi} -
+\bar{\boldsymbol{z}}^{\ast}_{b} \right) \left( \boldsymbol{z}^{\ast}_{bi} -
+\bar{\boldsymbol{z}}^{\ast}_{b} \right)^{\prime}.}
+With \code{type = "wild"}, the outcome is generated as described in \code{type},
+and \eqn{\hat{\boldsymbol{\Sigma}}^{\ast}_{b}} is computed in the same way.
+Row \eqn{b} of \code{thetahatstar} is
+\eqn{\operatorname{vech} \left( \hat{\boldsymbol{\Sigma}}^{\ast}_{b}
+\right)}.
+Row \eqn{i} of \code{jackknife} is
+\eqn{\operatorname{vech} \left( \hat{\boldsymbol{\Sigma}}_{\left( -i
+\right)} \right)},
+the sample covariance matrix without observation \eqn{i},
+which gives the acceleration of the bias-corrected and accelerated
+intervals (see \code{\link[=summary.betanb]{summary.betanb()}}).
+An effect size \eqn{\theta = g \left( \boldsymbol{\Sigma} \right)} is
+computed from every \eqn{\hat{\boldsymbol{\Sigma}}^{\ast}_{b}},
+which gives its sampling distribution
+\eqn{\hat{\theta}^{\ast}_{1}, \dots, \hat{\theta}^{\ast}_{R}}.
+}
 \examples{
 # Data ---------------------------------------------------------------------
 data("nas1982", package = "betaNB")
 
 # Fit Model in lm ----------------------------------------------------------
-object <- lm(QUALITY ~ NARTIC + PCTGRT + PCTSUPP, data = nas1982)
+object <- stats::lm(
+  formula = QUALITY ~ NARTIC + PCTGRT + PCTSUPP,
+  data = nas1982
+)
 
 # NB -----------------------------------------------------------------------
 nb <- NB(
-  object,
+  object = object,
   R = 100, # use a large value e.g., 20000L for actual research
   seed = 0508
 )
@@ -56,18 +142,21 @@ nb
 
 }
 \references{
-Efron, B., & Tibshirani, R. J. (1993)
+Efron, B., & Tibshirani, R. J. (1993).
 \emph{An introduction to the bootstrap}.
 Chapman & Hall.
+\doi{10.1201/9780429246593}
 }
 \seealso{
 Other Beta Nonparametric Bootstrap Functions:
 \code{\link[=BetaNB]{BetaNB()}},
 \code{\link[=DeltaRSqNB]{DeltaRSqNB()}},
 \code{\link[=DiffBetaNB]{DiffBetaNB()}},
+\code{\link[=FSqNB]{FSqNB()}},
 \code{\link[=PCorNB]{PCorNB()}},
 \code{\link[=RSqNB]{RSqNB()}},
-\code{\link[=SCorNB]{SCorNB()}}
+\code{\link[=SCorNB]{SCorNB()}},
+\code{\link[=SCorSqNB]{SCorSqNB()}}
 }
 \author{
 Ivan Jacob Agaloos Pesigan

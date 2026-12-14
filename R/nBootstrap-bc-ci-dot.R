@@ -17,20 +17,22 @@
 #' @family Confidence Intervals Functions
 #' @keywords nBootstrap ci internal
 #' @noRd
-.BCCI <- function(thetahatstar,
-                  thetahat,
-                  probs,
-                  z0,
-                  z1) {
-  thetahatstar <- as.vector(thetahatstar)
+.BCCI <- function(
+  thetahatstar,
+  thetahat,
+  probs,
+  z0,
+  z1
+) {
+  thetahatstar <- as.vector(x = thetahatstar)
   thetahatstar <- thetahatstar[stats::complete.cases(thetahatstar)]
-  ci <- stats::quantile(
+  # type 7 quantiles in C++ (the arithmetic of stats::quantile())
+  ci <- .Quantile(
     x = thetahatstar,
     probs = .BCProbs(
       z0 = z0,
       z1 = z1
-    ),
-    names = FALSE
+    )
   )
   .CIFormat(
     thetahatstar = thetahatstar,
